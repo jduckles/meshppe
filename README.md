@@ -141,7 +141,7 @@ Considerations for any future application layer:
 - Personnel geolocation and short message passing during SAR support activities
 - Exploration of integration with SARTrack, D4H, and APRS infrastructure
 - Low-cost SDR monitoring of APRS RF as a supplementary location input
-- Starlink as a backhaul option for restoring cloud tool access in remote areas
+- Starlink as a backhaul option for bringing data to other views (ie SARTrack) 
 - Documentation and open sharing of all designs, protocols, and findings
 
 ### Out of Scope
