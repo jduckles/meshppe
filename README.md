@@ -18,14 +18,14 @@ The project is designed as a modular, interoperability-first architecture — tr
 
 ## Context: The Current State of Personnel Tracking in LandSAR
 
-LandSAR operations in New Zealand currently use APRS position beaconing as a primary method of tracking field personnel. Tait radios equipped with APRS capability periodically transmit GPS position data as radio packets. These packets are received by fixed or portable digipeaters and iGates, and surfaced in operational tools — primarily SARTrack — giving incident management teams a common operating picture of where their people are.
+LandSAR operations in New Zealand currently use APRS position beaconing as a primary method of tracking field personnel. Tait radios equipped with APRS capability periodically transmit GPS position data as radio packets. These packets are received by fixed or portable repeaters, and surfaced in operational tools — primarily SARTrack — giving incident management teams a common operating picture of where their people are.
 
 This is a proven, effective approach. However it has limitations:
 
 | Limitation | Detail |
 |---|---|
 | **Infrastructure dependency** | APRS iGates require internet connectivity to feed SARTrack; in remote areas this path can be broken |
-| **Coverage gaps** | VHF APRS coverage is terrain-dependent; deep valleys and remote areas may have no digipeater coverage |
+| **Coverage gaps** | VHF APRS coverage is terrain-dependent; deep valleys and remote areas may struggle |
 | **Single protocol** | Reliance on a single beaconing method creates a single point of failure for location awareness |
 | **One-way data** | Traditional APRS beaconing is largely one-way; it shows where people are but offers limited two-way coordination capability |
 | **Device cost and bulk** | Full Tait radio setups are relatively expensive and operationally significant pieces of kit |
@@ -53,13 +53,13 @@ The goal is not to run all of these simultaneously in every deployment — it is
 ### Illustrative Deployment Scenarios
 
 **Urban or peri-urban operation (cell coverage present)**
-- D4H and LandSAR apps provide location via cellular
+- D4H and LandSAR apps / messaging systems provide location via cellular / mobile data
 - APRS via Tait radios provides radio-based backup
 - MeshCore tags provide an additional independent layer and two-way messaging
-- All feeds potentially visible in SARTrack or D4H
+- All feeds potentially visible in SARTrack or D4H (future)
 
 **Remote backcountry SAR (no cell coverage)**
-- APRS via Tait radios is primary, but digipeater coverage may be partial
+- APRS via Tait radios is primary, but coverage may be partial
 - MeshCore mesh deployed via portable repeaters at forward base and along approach routes
 - SDR receiver at forward base captures local APRS packets; Starlink backhaul relays data to SARTrack
 - MeshCore provides location and messaging where APRS coverage fails
