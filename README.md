@@ -88,7 +88,7 @@ D4H does not natively provide real-time field location tracking in the way SARTr
 | **Offline resilience** | D4H requires internet; Starlink backhaul restores D4H access in remote areas, making it viable beyond cell coverage |
 | **Unified personnel picture** | Combining D4H personnel data (who is deployed, what qualifications they hold) with live location data creates a richer force protection picture than either system alone |
 
-This project will explore these integration pathways practically, identifying what is achievable with low-cost, open tooling and what would require more significant development investment.
+This project will explore the possibilities of future integration pathways practically, identifying what is achievable with low-cost, open tooling and what would require more significant development investment.
 
 ---
 
