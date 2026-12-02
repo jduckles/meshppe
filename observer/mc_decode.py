@@ -74,7 +74,7 @@ def _payload(ptype, p: bytes) -> dict:
         return out
     if ptype in (5, 6) and len(p) >= 3:                   # channel: 1-byte channel hash, 2-byte MAC, cipher
         return dict(channel=p[0:1].hex().upper(), cipher_len=len(p) - 3)
-    if ptype in (0, 1, 2, 7) and len(p) >= 4:             # to/from hashes, MAC, cipher
+    if ptype in (0, 1, 2, 7, 8) and len(p) >= 4:             # to/from hashes, MAC, cipher
         return dict(dst=p[0:1].hex().upper(), src=p[1:2].hex().upper(), cipher_len=len(p) - 4)
     if ptype == 3 and len(p) >= 4:
         return dict(ack=p[:4].hex().upper())

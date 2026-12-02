@@ -5,6 +5,11 @@ A listen-only view of the local mesh for the fun night. It decodes MeshCore pack
 spoke, what kind of message it was, which repeaters it crossed, and how strong the signal was.
 It cannot read channel or direct message text, which is encrypted.
 
+Each message row shows every route its copies took as a chain (`someone → Repeater 1 → Repeater 2 → Observer`,
+with arrival offsets). The map draws the links that traffic has revealed, thicker with use, and animates a dot
+hopping along each chain. "Busiest routes" ranks the repeater chains seen. Direct packets show the route
+still to go, as a dashed "planned" chain.
+
     python3 observer/observer.py --sim                       # practise with made-up traffic
     python3 observer/observer.py --mqtt localhost:1883       # observer firmware -> local Mosquitto (pip install paho-mqtt)
     python3 observer/observer.py --serial /dev/ttyUSB0       # USB companion radio RF log (pip install meshcore)
