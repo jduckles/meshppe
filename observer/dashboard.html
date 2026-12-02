@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What the observer hears</title>
+<style>
+:root{--paper:#faf7f2;--ink:#1c1816;--muted:#6b6259;--line:#e2dacd;--panel:#f2ece2;
+--tide:#2d6bab;--krill:#d75f39;--urchin:#6f4fa1;--kelp:#108968;--kowhai:#b0801a;--anemone:#c95a8b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:18px/1.35 "Barlow","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;padding:22px 30px}
+h1{font:700 44px/1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:0}
+.sub{color:var(--muted);margin:4px 0 14px}
+.stats{display:flex;gap:34px;margin:0 0 14px}
+.stat b{display:block;font:700 40px/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.stat span{font:600 12px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1fr;gap:26px}
+.col{min-height:0;display:flex;flex-direction:column}
+.label{font:600 12px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+#feed{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:7px}
+.row{display:grid;grid-template-columns:118px 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--muted);border-radius:8px;padding:8px 14px}
+.row.new{animation:in .5s}
+@keyframes in{from{background:#fbe5dc;transform:translateY(-6px)}to{background:var(--panel)}}
+.kind{font:700 15px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.08em}
+.what{font-weight:600}.how{color:var(--muted);font-size:16px}
+.meta{text-align:right;color:var(--muted);font-size:15px;white-space:nowrap}
+.meta b{color:var(--ink)}
+#map{width:100%;height:340px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.bars{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:14px}
+.bar{display:grid;grid-template-columns:96px 1fr 34px;gap:8px;align-items:center;margin:5px 0;font-size:16px}
+.track{height:14px;background:var(--panel);border-radius:7px;overflow:hidden}.fill{height:100%;border-radius:7px;transition:width .6s}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:15px;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+footer{color:var(--muted);font-size:14px;margin-top:10px}
+</style></head><body>
+<h1>What the observer hears</h1>
+<p class="sub">Every message on the mesh, as heard from one spot. It only listens. Channel words stay secret: you see that someone spoke and how far it went.</p>
+<div class="stats">
+<div class="stat"><b id="s-msgs">0</b><span>Messages</span></div>
+<div class="stat"><b id="s-heard">0</b><span>Times heard</span></div>
+<div class="stat"><b id="s-nodes">0</b><span>Devices seen</span></div>
+<div class="stat"><b id="s-rep">0</b><span>Repeaters</span></div>
+</div>
+<main>
+<div class="col"><div class="label">Latest messages</div><div id="feed"></div></div>
+<div class="col">
+<div class="label">Who is where, as the observer sees it</div>
+<svg id="map" viewBox="0 0 560 340"></svg>
+<div class="legend"><span><i style="background:var(--kowhai)"></i>Observer</span><span><i style="background:var(--kelp)"></i>Repeater</span><span><i style="background:var(--tide)"></i>Tag</span><span><i style="background:var(--anemone)"></i>Room</span></div>
+<div class="bars">
+<div><div class="label">How many repeaters it crossed</div><div id="hops"></div></div>
+<div><div class="label">Relayed by each repeater</div><div id="load"></div></div>
+</div>
+</div></main>
+<footer>Jonah Duckles &middot; CC0 &middot; Copies of one message are grouped: heard 3 times means it reached the observer 3 ways.</footer>
+<script>
+const COL={tide:'#2d6bab',kelp:'#108968',urchin:'#6f4fa1',anemone:'#c95a8b',kowhai:'#b0801a',muted:'#8b8177'};
+const KIND={'ADVERT':['muted','Hello'],'CHANNEL':['urchin','Channel'],'CHAN-DATA':['urchin','Channel data'],'DM':['tide','Direct message'],
+ 'ACK':['kelp','Got it'],'PATH':['kelp','Route found'],'REQ':['anemone','Request'],'RESP':['anemone','Reply'],'TRACE':['kelp','Trace']};
+let since=0,rx=[],nodes=[],msgs=new Map(),pulses=[];
+const $=id=>document.getElementById(id);
+function nm(h){const n=nodes.find(n=>n.hash.startsWith(h)||h.startsWith(n.hash)||(n.pub||'').startsWith(h));return n?n.name:h}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function how(c){ if(c.direct_only) return 'Heard straight from the sender';
+  return c.hops===0?'Heard straight from the sender':'Via '+c.path_names.join(' → ');}
+function describe(p){
+  if(p.kind==='ADVERT') return (p.from_name||'?')+' says hello'+(p.role?' ('+p.role+')':'');
+  if(p.kind==='CHANNEL'||p.kind==='CHAN-DATA') return 'Someone spoke on channel '+p.channel;
+  if(p.kind==='DM'||p.kind==='REQ'||p.kind==='RESP') return (p.src_name||'?')+' → '+(p.dst_name||'?');
+  if(p.kind==='ACK') return 'A message arrived';
+  if(p.kind==='PATH') return 'A route was learned';
+  return p.kind.toLowerCase();}
+function ingest(list){
+  for(const p of list){
+    let g=msgs.get(p.key);
+    if(!g){g={key:p.key,kind:p.kind,first:p.t,what:describe(p),copies:[],snr:-99};msgs.set(p.key,g);}
+    g.copies.push(p);g.last=p.t;if(p.snr!=null&&p.snr>g.snr)g.snr=p.snr;
+    pulses.push({p,t:performance.now()});
+  }
+  if(msgs.size>200){const ks=[...msgs.keys()].slice(0,msgs.size-200);ks.forEach(k=>msgs.delete(k));}
+  rx=rx.concat(list).slice(-400);
+}
+function nodeColor(n){return n.role==='repeater'?'kelp':n.role==='room'?'anemone':n.role==='companion'?'tide':'muted'}
+const rowEls=new Map();
+function rowHTML(g,k){
+  const best=g.copies.reduce((a,c)=>(c.flood?c.hops:-1)<(a.flood?a.hops:-1)?c:a,g.copies[0]);
+  const routes=g.copies.length;
+  const hopsTxt=[...new Set(g.copies.map(c=>c.flood?c.hops:'direct'))].sort().join(', ');
+  return `<div class="kind" style="color:${COL[k[0]]}">${esc(k[1].toUpperCase())}</div>
+    <div><div class="what">${esc(g.what)}</div><div class="how">${esc(how(best))}${routes>1?' \u00b7 also heard via '+(routes-1)+' other route'+(routes>2?'s':''):''}</div></div>
+    <div class="meta">${routes} heard \u00b7 hops <b>${esc(hopsTxt)}</b><br>signal <b>${g.snr>-99?Math.round(g.snr)+' dB':'?'}</b></div>`;
+}
+function renderFeed(all){
+  const feed=$('feed'),top=all.slice(0,12),keep=new Set(top.map(g=>g.key));
+  for(const [key,el] of rowEls)if(!keep.has(key)){el.remove();rowEls.delete(key);}
+  top.forEach((g,i)=>{
+    const k=KIND[g.kind]||['muted',g.kind];
+    let el=rowEls.get(g.key);
+    if(!el){el=document.createElement('div');el.className='row new';
+      el.addEventListener('animationend',()=>el.classList.remove('new'),{once:true});rowEls.set(g.key,el);}
+    const html=rowHTML(g,k);
+    if(el._html!==html){el.innerHTML=html;el._html=html;}
+    el.style.borderLeftColor=COL[k[0]];
+    if(feed.children[i]!==el)feed.insertBefore(el,feed.children[i]||null);
+  });
+}
+function render(){
+  const all=[...msgs.values()].sort((a,b)=>b.last-a.last);
+  $('s-msgs').textContent=msgs.size;$('s-heard').textContent=rx.length;
+  const seen=nodes.filter(n=>n.count>0||n.role);
+  $('s-nodes').textContent=seen.length;$('s-rep').textContent=nodes.filter(n=>n.role==='repeater').length;
+  renderFeed(all);
+  // hops histogram over messages, using the closest copy
+  const h=[0,0,0,0];msgs.forEach(g=>{const f=g.copies.filter(c=>c.flood);if(!f.length)return;h[Math.min(Math.min(...f.map(c=>c.hops)),3)]++});
+  const hm=Math.max(1,...h);
+  $('hops').innerHTML=h.map((v,i)=>`<div class="bar"><span>${i===3?'3 or more':i+(i===1?' repeater':' repeaters')}</span><div class="track"><div class="fill" style="width:${100*v/hm}%;background:${COL.tide}"></div></div><b>${v}</b></div>`).join('');
+  const load={};rx.forEach(p=>{if(p.flood)p.path.map(nm).forEach(n=>load[n]=(load[n]||0)+1)});
+  const lk=Object.keys(load).sort((a,b)=>load[b]-load[a]).slice(0,6),lm=Math.max(1,...Object.values(load),1);
+  $('load').innerHTML=lk.length?lk.map(n=>`<div class="bar"><span>${esc(n)}</span><div class="track"><div class="fill" style="width:${100*load[n]/lm}%;background:${COL.kelp}"></div></div><b>${load[n]}</b></div>`).join(''):'<div class="how">No repeater has relayed anything yet.</div>';
+  drawMap();
+}
+function pos(n,i,cnt,ring){const a=(i/Math.max(cnt,1))*Math.PI*2-Math.PI/2+(ring===1?0.4:0);const r=ring===0?105:ring===1?150:0;return [280+r*1.45*Math.cos(a),170+r*0.95*Math.sin(a)]}
+function layout(){
+  const reps=nodes.filter(n=>n.role==='repeater'||(n.role==null&&n.count===0));
+  const others=nodes.filter(n=>!reps.includes(n));
+  const P={};reps.forEach((n,i)=>P[n.hash]=[...pos(n,i,reps.length,0),n]);
+  others.forEach((n,i)=>P[n.hash]=[...pos(n,i,others.length,1),n]);return P}
+function drawMap(){
+  const P=layout();let s='';const now=performance.now();
+  s+=`<ellipse cx="280" cy="170" rx="152" ry="100" fill="none" stroke="#e2dacd" stroke-dasharray="3 6"/><ellipse cx="280" cy="170" rx="218" ry="142" fill="none" stroke="#e2dacd" stroke-dasharray="3 6"/>`;
+  Object.values(P).forEach(([x,y,n])=>{s+=`<line x1="${x}" y1="${y}" x2="280" y2="170" stroke="#e2dacd" stroke-width="1.4"/>`});
+  pulses=pulses.filter(q=>now-q.t<2200);
+  pulses.forEach(q=>{const age=(now-q.t)/2200;const p=q.p;
+    const hs=p.path.length?p.path[p.path.length-1]:(p.pub?p.pub.slice(0,2):null);
+    const src=hs&&Object.keys(P).find(k=>k.startsWith(hs)||hs.startsWith(k));
+    const c=KIND[p.kind]?COL[KIND[p.kind][0]]:COL.muted;
+    if(src){const [x,y]=P[src];s+=`<line x1="${x}" y1="${y}" x2="280" y2="170" stroke="${c}" stroke-width="${4*(1-age)+1}" opacity="${1-age}"/>`;
+      s+=`<circle cx="${x}" cy="${y}" r="${12+40*age}" fill="none" stroke="${c}" opacity="${1-age}" stroke-width="2"/>`}
+    else s+=`<circle cx="280" cy="170" r="${20+80*age}" fill="none" stroke="${c}" opacity="${0.8*(1-age)}" stroke-width="2"/>`});
+  Object.values(P).forEach(([x,y,n])=>{const c=COL[nodeColor(n)];const rep=n.role==='repeater';
+    s+=`<circle cx="${x}" cy="${y}" r="${rep?15:10}" fill="${c}" opacity="${n.count||rep?1:.45}"/><text x="${x}" y="${y+(rep?31:25)}" text-anchor="middle" font-size="14" font-weight="600" fill="#1c1816">${esc(n.name)}</text>`});
+  s+=`<circle cx="280" cy="170" r="19" fill="${COL.kowhai}"/><text x="280" y="203" text-anchor="middle" font-size="14" font-weight="700" fill="#1c1816">Observer</text>`;
+  $('map').innerHTML=s;
+}
+async function tick(){
+  try{const r=await fetch('/api/state?since='+since);const j=await r.json();
+    if(j.seq<since){since=0;msgs.clear();rx=[];}
+    nodes=j.nodes;if(j.rx.length){ingest(j.rx);since=j.seq;}render();}catch(e){}
+}
+setInterval(tick,700);setInterval(drawMap,120);tick();
+</script></body></html>
