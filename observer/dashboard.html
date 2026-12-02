@@ -15,8 +15,9 @@ h1{font:700 44px/1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin
 main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1fr;gap:26px}
 .col{min-height:0;display:flex;flex-direction:column}
 .label{font:600 12px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
-#feed{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:7px}
-.row{display:grid;grid-template-columns:118px 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--muted);border-radius:8px;padding:8px 14px}
+#feed{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;display:flex;flex-direction:column;gap:7px}
+.row{cursor:pointer;display:grid;grid-template-columns:118px 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--muted);border-radius:8px;padding:8px 14px}
+.row:hover{border-color:#cfc4b3}.row.open{background:#f6f0e6}
 .row.new{animation:in .5s}
 @keyframes in{from{background:#fbe5dc;transform:translateY(-6px)}to{background:var(--panel)}}
 .kind{font:700 15px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.08em}
@@ -29,6 +30,18 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:1.25fr 1fr;gap:26px}
 .track{height:14px;background:var(--panel);border-radius:7px;overflow:hidden}.fill{height:100%;border-radius:7px;transition:width .6s}
 .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:15px;color:var(--muted)}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.chev{display:inline-block;transition:transform .2s;margin-right:6px;color:var(--muted)}.open .chev{transform:rotate(90deg)}
+.detail{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px;margin-top:2px;cursor:default}
+.dh{font:600 12px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:2px 0 6px}
+.route{display:flex;align-items:center;gap:8px;margin:4px 0}
+.rl{width:64px;flex:none;color:var(--muted);font-size:14px}
+.rt{color:var(--muted);font-size:14px;margin-left:6px;white-space:nowrap}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.chip{padding:0 9px;border-radius:12px;border:1.6px solid var(--muted);color:var(--muted);font-weight:600;font-size:14.5px;line-height:1.6;background:#fffa}
+.chip.rep{border-color:var(--kelp);color:var(--kelp)}.chip.tag{border-color:var(--tide);color:var(--tide)}
+.chip.unk{border-style:dashed}.chip.obs{border-color:var(--kowhai);background:var(--kowhai);color:#fff}
+.arrow{color:var(--muted);font-size:14px}.arrow.plan{letter-spacing:2px}
+.facts{color:var(--muted);font-size:14.5px;margin-top:8px}.facts b{color:var(--ink)}
 footer{color:var(--muted);font-size:14px;margin-top:10px}
 </style></head><body>
 <h1>What the observer hears</h1>
@@ -40,7 +53,7 @@ footer{color:var(--muted);font-size:14px;margin-top:10px}
 <div class="stat"><b id="s-rep">0</b><span>Repeaters</span></div>
 </div>
 <main>
-<div class="col"><div class="label">Latest messages</div><div id="feed"></div></div>
+<div class="col"><div class="label">Latest messages <span style="text-transform:none;letter-spacing:0;font-weight:400">&middot; click one to see every route it took</span></div><div id="feed"></div></div>
 <div class="col">
 <div class="label">Who is where, as the observer sees it</div>
 <svg id="map" viewBox="0 0 560 340"></svg>
@@ -79,23 +92,45 @@ function ingest(list){
   rx=rx.concat(list).slice(-400);
 }
 function nodeColor(n){return n.role==='repeater'?'kelp':n.role==='room'?'anemone':n.role==='companion'?'tide':'muted'}
-const rowEls=new Map();
+const rowEls=new Map(),open=new Set();
+const label=h=>{const n=nodes.find(n=>(n.hash||n.pub||'').slice(0,2).toUpperCase()===String(h).slice(0,2).toUpperCase());return n&&n.name&&n.name!==n.hash?n.name:h};
+function chain(c){
+  const rep=c.path.map(h=>({l:label(h),c:'rep'}));
+  const o=c.kind==='ADVERT'&&c.pub?{l:c.from_name||label(c.pub.slice(0,2)),c:'tag'}:c.src?{l:label(c.src),c:'tag'}:null;
+  let ns;
+  if(c.flood) ns=[o||{l:'someone',c:'unk'},...rep,{l:'Observer',c:'obs'}];
+  else ns=[...(o?[o]:[]),...rep,...(c.dst?[{l:label(c.dst),c:'tag'}]:[])];
+  return ns.map((n,i)=>(i?`<span class="arrow${c.flood?'':' plan'}">${c.flood?'→':'⇢'}</span>`:'')+`<span class="chip ${n.c}">${esc(n.l)}</span>`).join('');}
+function detailHTML(g){
+  const t0=g.copies[0].t,seenK=new Set();
+  const list=g.copies.filter(c=>{const k=(c.flood?'f':'d')+c.path.join('>');if(seenK.has(k))return false;seenK.add(k);return true})
+    .sort((a,b)=>(a.flood?a.hops:99)-(b.flood?b.hops:99)||a.t-b.t);
+  const lines=list.map(c=>{
+    const lab=!c.flood?'planned':c.hops===0?'straight':c.hops+(c.hops===1?' hop':' hops'),dt=c.t-t0;
+    return `<div class="route"><span class="rl">${lab}</span><div class="chain">${chain(c)}</div>${dt>0.05?`<span class="rt">+${dt.toFixed(1)}s</span>`:''}<span class="rt">${c.snr!=null?Math.round(c.snr)+' dB':''}</span></div>`}).join('');
+  const p=g.copies[0];
+  return `<div class="detail"><div class="dh">${list.length} way${list.length>1?'s':''} it reached the observer</div>${lines}
+    <div class="facts">Type <b>${esc(p.kind)}</b> &middot; ${p.flood?'sent to everyone in range (flood)':'sent along a known route (direct)'} &middot; first heard <b>${new Date(t0*1000).toLocaleTimeString()}</b>${p.kind==='CHANNEL'||p.kind==='CHAN-DATA'?' &middot; the words are encrypted':''}</div></div>`;}
 function rowHTML(g,k){
   const best=g.copies.reduce((a,c)=>(c.flood?c.hops:-1)<(a.flood?a.hops:-1)?c:a,g.copies[0]);
   const routes=g.copies.length;
   const hopsTxt=[...new Set(g.copies.map(c=>c.flood?c.hops:'direct'))].sort().join(', ');
-  return `<div class="kind" style="color:${COL[k[0]]}">${esc(k[1].toUpperCase())}</div>
+  const isOpen=open.has(g.key);
+  return `<div class="kind" style="color:${COL[k[0]]}"><span class="chev">▸</span>${esc(k[1].toUpperCase())}</div>
     <div><div class="what">${esc(g.what)}</div><div class="how">${esc(how(best))}${routes>1?' \u00b7 also heard via '+(routes-1)+' other route'+(routes>2?'s':''):''}</div></div>
-    <div class="meta">${routes} heard \u00b7 hops <b>${esc(hopsTxt)}</b><br>signal <b>${g.snr>-99?Math.round(g.snr)+' dB':'?'}</b></div>`;
+    <div class="meta">${routes} heard \u00b7 hops <b>${esc(hopsTxt)}</b><br>signal <b>${g.snr>-99?Math.round(g.snr)+' dB':'?'}</b></div>${isOpen?detailHTML(g):''}`;
 }
 function renderFeed(all){
-  const feed=$('feed'),top=all.slice(0,12),keep=new Set(top.map(g=>g.key));
-  for(const [key,el] of rowEls)if(!keep.has(key)){el.remove();rowEls.delete(key);}
+  const feed=$('feed'),top=all.slice(0,12);all.slice(12).forEach(g=>{if(open.has(g.key))top.push(g)});const keep=new Set(top.map(g=>g.key));
+  for(const [key,el] of rowEls)if(!keep.has(key)){el.remove();rowEls.delete(key);open.delete(key);}
   top.forEach((g,i)=>{
     const k=KIND[g.kind]||['muted',g.kind];
     let el=rowEls.get(g.key);
     if(!el){el=document.createElement('div');el.className='row new';
-      el.addEventListener('animationend',()=>el.classList.remove('new'),{once:true});rowEls.set(g.key,el);}
+      el.addEventListener('animationend',()=>el.classList.remove('new'),{once:true});
+      el.addEventListener('click',e=>{if(e.target.closest('.detail'))return;open.has(g.key)?open.delete(g.key):open.add(g.key);render();});
+      rowEls.set(g.key,el);}
+    el.classList.toggle('open',open.has(g.key));
     const html=rowHTML(g,k);
     if(el._html!==html){el.innerHTML=html;el._html=html;}
     el.style.borderLeftColor=COL[k[0]];
@@ -142,7 +177,7 @@ function drawMap(){
 }
 async function tick(){
   try{const r=await fetch('/api/state?since='+since);const j=await r.json();
-    if(j.seq<since){since=0;msgs.clear();rx=[];}
+    if(j.seq<since){since=0;msgs.clear();rx=[];open.clear();rowEls.forEach(e=>e.remove());rowEls.clear();}
     nodes=j.nodes;if(j.rx.length){ingest(j.rx);since=j.seq;}render();}catch(e){}
 }
 setInterval(tick,700);setInterval(drawMap,120);tick();

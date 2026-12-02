@@ -50,6 +50,12 @@ def test_state_accepts_string_signal():
     assert st.rx[-1]["snr"] == 7.0
 
 
+def test_path_packet_has_src_dst():
+    raw = m.build(1, 8, bytes([0x11, 0x22, 0x9a, 0xbc, 0x00, 0x02, 0, 0, 0, 0]), [])
+    d = m.decode(raw)
+    assert d["dst"] == "11" and d["src"] == "22", d
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
