@@ -1,0 +1,25 @@
+diff --git a/src/helpers/ui/companion-orig/UITask.h b/src/helpers/ui/companion-orig/UITask.h
+index 1dc6ccb7..07b9df67 100644
+--- a/src/helpers/ui/companion-orig/UITask.h
++++ b/src/helpers/ui/companion-orig/UITask.h
+@@ -54,12 +54,14 @@ class UITask : public AbstractUITask {
+   void renderBatteryIndicator(uint16_t batteryMilliVolts);
+   
+   // Button action handlers
+-  void handleButtonAnyPress();
+-  void handleButtonShortPress();
+-  void handleButtonDoublePress();
+-  void handleButtonTriplePress();
+-  void handleButtonQuadruplePress();
+-  void handleButtonLongPress();
++protected:  // derived UIs (e.g. headless builds) may re-map gestures
++  virtual void handleButtonAnyPress();
++  virtual void handleButtonShortPress();
++  virtual void handleButtonDoublePress();
++  virtual void handleButtonTriplePress();
++  virtual void handleButtonQuadruplePress();
++  virtual void handleButtonLongPress();
++private:
+  
+ public:
+ 
