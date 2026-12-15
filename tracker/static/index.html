@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operation tracker</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+:root{--paper:#faf7f2;--ink:#1c1816;--muted:#6b6259;--line:#e2dacd;--panel:#f2ece2;
+--tide:#2d6bab;--krill:#d75f39;--urchin:#6f4fa1;--kelp:#108968;--kowhai:#b0801a;--anemone:#c95a8b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.35 "Barlow","Segoe UI",system-ui,sans-serif;display:grid;grid-template-columns:1fr 440px;grid-template-rows:auto 1fr;height:100vh}
+header{grid-column:1/-1;display:flex;align-items:baseline;gap:18px;padding:10px 18px;border-bottom:1px solid var(--line)}
+h1{font:700 30px/1 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;margin:0}
+header .sp{flex:1}
+select,input,button{font:inherit;color:inherit}
+select,input{background:#fffa;border:1px solid var(--line);border-radius:6px;padding:3px 7px}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 10px;cursor:pointer}
+button:hover{border-color:#bfb3a1}button.on{background:var(--krill);color:#fff;border-color:var(--krill)}
+#mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;background:var(--panel)}
+.keybox{position:absolute;left:10px;bottom:10px;z-index:900;background:#faf7f2ee;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;max-width:360px}
+.keybox b{display:block;margin-bottom:4px}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.sec{padding:10px 14px;border-bottom:1px solid var(--line)}
+.label{font:600 12px/1 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 7px;display:flex;gap:8px;align-items:center}
+.label .sp{flex:1}
+#cards{overflow-y:auto;flex:1;min-height:90px;display:flex;flex-direction:column;gap:6px;padding:0 14px 10px}
+.card{display:grid;grid-template-columns:14px 1fr auto;gap:2px 10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--muted);border-radius:8px;padding:6px 10px;cursor:pointer}
+.card.sel{border-color:var(--ink)}
+.card .nm{font-weight:700}.card .sub{color:var(--muted);font-size:13px;grid-column:2;grid-row:2}
+.card .r{grid-column:3;grid-row:1/3;text-align:right;font-size:13px;color:var(--muted);white-space:nowrap}
+.card .dot{width:12px;height:12px;border-radius:50%;grid-row:1/3}
+.chip{display:inline-block;padding:0 7px;border-radius:9px;font:700 11px/1.6 "Barlow Semi Condensed",system-ui,sans-serif;letter-spacing:.06em;margin-left:6px;vertical-align:1px}
+.live{background:#d6efe6;color:var(--kelp)}.stale{background:#e8e2d8;color:var(--muted)}.sos{background:var(--krill);color:#fff}.unver{background:#f4e6c6;color:var(--kowhai)}.wait{background:#e8e2d8;color:var(--muted)}
+.bat{display:inline-block;width:34px;height:7px;border-radius:4px;background:#e2dacd;vertical-align:1px;overflow:hidden}.bat i{display:block;height:100%;background:var(--kelp)}
+.fmt{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.fmt button{padding:1px 8px;font-size:13px}
+#sample{background:#1c1816;color:#e9e1d3;border-radius:8px;padding:8px 10px;margin:0;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.url{font:12px ui-monospace,Menlo,monospace;color:var(--muted);margin:5px 0 0;word-break:break-all}
+.url a{color:var(--tide)}
+#heard{max-height:140px;overflow-y:auto}
+.hrow{display:flex;gap:8px;align-items:center;padding:2px 0;font-size:13.5px}.hrow .sp{flex:1}.hrow small{color:var(--muted)}
+.tagicon{position:relative;width:0;height:0}
+.tagicon i{position:absolute;left:-9px;top:-9px;width:18px;height:18px;display:block}
+.tagicon i:before{content:"";position:absolute;left:0;top:0;width:18px;height:18px;border-radius:50%;background:var(--c);border:2.5px solid #fff;box-shadow:0 0 0 1px #0004}
+.tagicon i:after{content:"";position:absolute;left:5px;top:-9px;border:4px solid transparent;border-bottom:9px solid var(--c);transform-origin:4px 18px;transform:rotate(var(--rot,0deg))}
+.tagicon.stale i{opacity:.45}
+.tagicon b{position:absolute;left:13px;top:-9px;white-space:nowrap;font:700 12px "Barlow",system-ui,sans-serif;color:#1c1816;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.tagicon.sos i:before{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 9px #d75f3955}}
+.infra{width:14px;height:14px;margin:-7px 0 0 -7px;background:var(--kelp);border:2px solid #fff;border-radius:3px;box-shadow:0 0 0 1px #0004}
+.empty{color:var(--muted);padding:6px 0;font-size:14px}
+</style></head><body>
+<header><h1>Operation tracker</h1>
+<select id="opsel" title="operation"></select><button id="newop">New operation</button><button id="closeop">Close</button>
+<span class="sp"></span><span id="status" style="color:var(--muted)"></span></header>
+<div id="mapwrap"><div id="map"></div>
+<div class="keybox" id="keybox" style="display:none"><b>NZ Topo50 needs a LINZ key</b>Showing placeholder tiles. Paste a LINZ Data Service API key (free at data.linz.govt.nz) to switch to Topo50.<br><input id="key" size="28" placeholder="LDS API key"> <button id="savekey">Use</button></div></div>
+<aside>
+<div class="sec"><div class="label">Tags in this operation <span class="sp"></span><span id="count"></span></div>
+<div style="display:flex;gap:6px"><input id="filter" placeholder="Filter by name" style="flex:1"><button id="fit">Fit all</button></div></div>
+<div id="cards"></div>
+<div class="sec"><div class="label">Add a tag <span class="sp"></span></div>
+<div id="heard"></div>
+<div style="display:flex;gap:6px;margin-top:6px"><input id="addkey" placeholder="Public key (64 hex) of a tag not heard yet" style="flex:1"><input id="addlabel" placeholder="Label" style="width:90px"><button id="addbtn">Add</button></div></div>
+<div class="sec"><div class="label">Feeds for this operation</div>
+<div class="fmt" id="fmts"></div><pre id="sample"></pre><div class="url" id="url"></div></div>
+</aside>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const PAL=['#2d6bab','#d75f39','#6f4fa1','#108968','#b0801a','#c95a8b','#3b8ea5','#8a5a2b','#5b7f2b','#a23b5b'];
+const colourOf=pub=>{const n=parseInt(pub.slice(0,6),16);return n%7===0?PAL[0]:'hsl('+(n%360)+' 55% 40%)'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let cfg={},op=null,tags=new Map(),sel=null,es=null,token=null,fmt='json',follow=null;
+try{token=localStorage.getItem('trackerToken')}catch(e){}
+const map=L.map('map',{zoomControl:true}).setView([-45.8742,170.5036],13);
+const layers={};
+layers.placeholder=L.tileLayer('tiles/{z}/{x}/{y}.png',{maxZoom:19,attribution:'Placeholder tiles'});
+let ctl=null,topo=null;
+function setTopo(key,custom){
+  if(topo){map.removeLayer(topo);topo=null}
+  if(custom)topo=L.tileLayer(custom,{maxZoom:17,attribution:'Map tiles'});
+  else if(key)topo=L.tileLayer('https://tiles-{s}.data-cdn.linz.govt.nz/services;key='+encodeURIComponent(key)+'/tiles/v4/layer=50767/EPSG:3857/{z}/{x}/{y}.png',{subdomains:'abcd',maxZoom:17,attribution:'NZ Topo50 &middot; Sourced from LINZ. CC BY 4.0'});
+  if(ctl)map.removeControl(ctl);
+  Object.values(layers).forEach(l=>map.removeLayer(l));
+  const base={'Placeholder (offline)':layers.placeholder};
+  if(topo){base['NZ Topo50']=topo;topo.addTo(map)}else layers.placeholder.addTo(map);
+  ctl=L.control.layers(base,{},{position:'topright'}).addTo(map);
+  $('keybox').style.display=topo?'none':'block';
+}
+const headers=()=>Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{});
+async function api(path,opts){
+  const r=await fetch(path,opts);let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401){const t=prompt('This tracker needs its access token to make changes:');if(t){token=t;try{localStorage.setItem('trackerToken',t)}catch(e){}return api(path,Object.assign({},opts,{headers:headers()}))}}
+  if(!r.ok)throw new Error((j&&j.error)||r.statusText);return j}
+const post=(p,b)=>api(p,{method:'POST',headers:headers(),body:JSON.stringify(b||{})});
+
+// ----- map objects
+const mk=new Map(),trail=new Map(),infraMk=[];
+function icon(t){const c=colourOf(t.pub);return L.divIcon({className:'',iconSize:[0,0],html:'<div class="tagicon'+(t.stale?' stale':'')+(t.sos?' sos':'')+'" style="--c:'+c+'"><i></i><b>'+esc(t.name)+'</b></div>'})}
+function place(t){
+  const r=t.last;if(!r)return;
+  let m=mk.get(t.pub);
+  if(!m){m=L.marker([r.lat,r.lon],{icon:icon(t),keyboard:false}).addTo(map);m.on('click',()=>select(t.pub));mk.set(t.pub,m);m._ik=''}
+  m.setLatLng([r.lat,r.lon]);
+  const ik=t.name+t.stale+t.sos;
+  if(m._ik!==ik){m.setIcon(icon(t));m._ik=ik}
+  const el=m.getElement();const ar=el&&el.querySelector('i');if(ar)ar.style.setProperty('--rot',(r.course_deg||0)+'deg');
+  let tr=trail.get(t.pub);
+  if(!tr){tr=L.polyline([],{color:colourOf(t.pub),weight:3,opacity:.75}).addTo(map);trail.set(t.pub,tr);t.track=t.track||[]}
+}
+function dropMissing(keep){for(const [k,m] of mk)if(!keep.has(k)){map.removeLayer(m);mk.delete(k)}
+  for(const [k,p] of trail)if(!keep.has(k)){map.removeLayer(p);trail.delete(k)}}
+async function loadTracks(){
+  const n=tags.size;if(n>60)return;               // many tags: draw trails only for the selected one
+  await Promise.all([...tags.values()].filter(t=>t.heard).map(async t=>{
+    const tr=await api('api/ops/'+op+'/tags/'+t.pub+'/track?limit=300');t.track=tr.map(p=>[p.lat,p.lon]);drawTrail(t)}))}
+function drawTrail(t){const p=trail.get(t.pub);if(p){p.setLatLngs(t.track||[]);p.setStyle({dashArray:t.stale?'4 6':null,opacity:t.stale?.4:.75})}}
+
+// ----- cards: one element per tag, text updated in place
+const cardEls=new Map();
+function ago(s){if(s==null)return 'not heard yet';s=Math.round(s);if(s<90)return s+' s ago';if(s<5400)return Math.round(s/60)+' min ago';return Math.round(s/3600)+' h ago'}
+function renderCards(){
+  const f=$('filter').value.toLowerCase();
+  const list=[...tags.values()].filter(t=>!f||t.name.toLowerCase().includes(f)).sort((a,b)=>(b.sos-a.sos)||((a.age_s??1e9)-(b.age_s??1e9)));
+  $('count').textContent=tags.size+(tags.size===1?' tag':' tags');
+  const box=$('cards');
+  if(!list.length&&!cardEls.size)box.innerHTML='<div class="empty">No tags yet. Add one from the list below, or paste a key.</div>';
+  else if(box.firstElementChild&&box.firstElementChild.className==='empty')box.innerHTML='';
+  const keep=new Set(list.map(t=>t.pub));
+  for(const [k,el] of cardEls)if(!keep.has(k)){el.remove();cardEls.delete(k)}
+  list.forEach((t,i)=>{
+    let el=cardEls.get(t.pub);
+    if(!el){el=document.createElement('div');el.className='card';el.innerHTML='<span class="dot"></span><span class="nm"></span><span class="r"></span><span class="sub"></span>';
+      el.onclick=()=>select(t.pub);cardEls.set(t.pub,el)}
+    const r=t.last||{};
+    el.style.borderLeftColor=colourOf(t.pub);el.firstChild.style.background=colourOf(t.pub);
+    const chip=!t.heard?'<span class="chip wait">NOT HEARD</span>':t.sos?'<span class="chip sos">SOS</span>':t.stale?'<span class="chip stale">STALE</span>':'<span class="chip live">LIVE</span>';
+    const nm=esc(t.name)+chip+(t.heard&&!t.verified?'<span class="chip unver" title="the advert signature did not check out, or was not checked">UNVERIFIED</span>':'');
+    const set=(c,h)=>{const n=el.children[c];if(n._h!==h){n.innerHTML=h;n._h=h}};
+    set(1,nm);
+    set(2,t.heard?(r.speed_ms!=null?(r.speed_ms*3.6).toFixed(1)+' km/h':'')+'<br>'+ago(t.age_s):ago(null));
+    set(3,t.heard?[r.hops==null?'':(r.hops===0?'straight':r.hops+(r.hops===1?' hop':' hops')+(r.via&&r.via.length?' via '+esc(r.via.join(' › ')):'')),r.snr_db!=null?r.snr_db+' dB':'',r.battery_pct!=null?'<span class="bat"><i style="width:'+r.battery_pct+'%"></i></span> '+r.battery_pct+'%':'',r.sats!=null?r.sats+' sats':''].filter(Boolean).join(' · '):'');
+    el.classList.toggle('sel',t.pub===sel);
+    if(box.children[i]!==el)box.insertBefore(el,box.children[i]||null)});
+}
+function select(pub){sel=pub;const t=tags.get(pub);renderCards();refreshSample();if(t&&t.last)map.panTo([t.last.lat,t.last.lon]);
+  if(tags.size>60){trail.forEach((p,k)=>p.setLatLngs([]));loadSel()}}
+async function loadSel(){const t=tags.get(sel);if(!t)return;const tr=await api('api/ops/'+op+'/tags/'+t.pub+'/track?limit=400');t.track=tr.map(p=>[p.lat,p.lon]);drawTrail(t)}
+
+// ----- add tags
+async function renderHeard(){
+  if(!op)return;let h=[];try{h=await api('api/ops/'+op+'/heard')}catch(e){}
+  const box=$('heard');const key=JSON.stringify(h.map(x=>[x.pub,Math.round(x.age_s/10)]));if(box._k===key)return;box._k=key;
+  box.innerHTML=h.length?'<div class="label" style="margin-top:2px">Heard with a GPS position, not in this operation ('+h.length+')</div>'+h.slice(0,40).map(x=>'<div class="hrow"><b>'+esc(x.name)+'</b><small>'+x.id.slice(0,8)+'</small>'+(x.verified?'':'<span class="chip unver">UNVERIFIED</span>')+'<span class="sp"></span><small>'+ago(x.age_s)+'</small><button data-k="'+x.pub+'" data-n="'+esc(x.name)+'">Add</button></div>').join(''):'<div class="empty">No other tags heard with a GPS position.</div>';
+}
+$('heard').onclick=async e=>{const b=e.target.closest('button[data-k]');if(!b)return;
+  try{await post('api/ops/'+op+'/members',{key:b.dataset.k,label:b.dataset.n});await refreshOp(true)}catch(err){alert(err.message)}};
+$('addbtn').onclick=async()=>{try{await post('api/ops/'+op+'/members',{key:$('addkey').value.trim(),label:$('addlabel').value});$('addkey').value=$('addlabel').value='';await refreshOp(true)}catch(err){alert(err.message)}};
+$('newop').onclick=async()=>{const n=prompt('Name of the new operation:');if(!n)return;try{const o=await post('api/ops',{name:n});await loadOps(o.id)}catch(err){alert(err.message)}};
+$('closeop').onclick=async()=>{if(!op||!confirm('Close this operation? Its tags stop being served.'))return;try{await post('api/ops/'+op+'/close');await loadOps(op)}catch(err){alert(err.message)}};
+
+// ----- feeds
+const FMTS={json:'JSON',geojson:'GeoJSON',nmea:'NMEA',gpx:'GPX',cot:'CoT (TAK)',aprs:'APRS',lpp:'Cayenne LPP',mqtt:'MQTT'};
+$('fmts').innerHTML=Object.entries(FMTS).map(([k,v])=>'<button data-f="'+k+'">'+v+'</button>').join('');
+$('fmts').onclick=e=>{const b=e.target.closest('button');if(b){fmt=b.dataset.f;refreshSample()}};
+async function refreshSample(){
+  if(!op)return;
+  document.querySelectorAll('#fmts button').forEach(b=>b.classList.toggle('on',b.dataset.f===fmt));
+  const q='?op='+op+(sel?'&tag='+sel.slice(0,12):'')+(fmt==='gpx'||fmt==='geojson'?'&limit=4':'');
+  try{const r=await fetch('feed/'+fmt+q);const txt=await r.text();const pre=$('sample');if(pre._t!==txt){pre.textContent=txt;pre._t=txt}}catch(e){}
+  const u=location.origin+'/feed/'+fmt+'?op='+op+(sel?'&tag='+sel.slice(0,12):'');
+  $('url').innerHTML=(sel?'This tag: ':'Whole operation: ')+'<a href="'+u+'" target="_blank">'+u+'</a>'+(sel?'':' &middot; click a tag to narrow it')}
+
+// ----- operation data + live stream
+async function loadOps(want){
+  const ops=await api('api/ops');const sel2=$('opsel');
+  sel2.innerHTML=ops.map(o=>'<option value="'+o.id+'">'+esc(o.name)+(o.closed?' (closed)':'')+' · '+o.members+'</option>').join('');
+  if(!ops.length){op=null;tags.clear();renderCards();$('status').textContent='No operation yet. Create one to start.';return}
+  op=want&&ops.some(o=>o.id===want)?want:(op&&ops.some(o=>o.id===op)?op:(ops.find(o=>!o.closed)||ops[0]).id);sel2.value=op;
+  $('closeop').disabled=!!ops.find(o=>o.id===op).closed;
+  await refreshOp(true);connect()}
+$('opsel').onchange=()=>{op=$('opsel').value;sel=null;mk.forEach(m=>map.removeLayer(m));mk.clear();trail.forEach(p=>map.removeLayer(p));trail.clear();cardEls.forEach(e=>e.remove());cardEls.clear();refreshOp(true).then(connect)};
+let fitted=false;
+async function refreshOp(fit){
+  const d=await api('api/ops/'+op+'/tags');
+  const seen=new Set();tags=new Map();
+  d.tags.forEach(t=>{tags.set(t.pub,Object.assign(tags.get(t.pub)||{},t));seen.add(t.pub);place(tags.get(t.pub))});
+  dropMissing(seen);renderCards();renderHeard();refreshSample();
+  await loadTracks();
+  if(fit||!fitted)doFit();
+  const o=d.op;$('status').textContent=(o.closed?'Closed. ':'')+tags.size+' tags in "'+o.name+'"'}
+function doFit(){const pts=[...tags.values()].filter(t=>t.last).map(t=>[t.last.lat,t.last.lon]);if(pts.length){map.fitBounds(pts,{padding:[60,60],maxZoom:15});fitted=true}}
+$('fit').onclick=doFit;$('filter').oninput=renderCards;
+function connect(){
+  if(es)es.close();if(!op)return;
+  es=new EventSource('api/ops/'+op+'/stream');
+  es.addEventListener('update',e=>{
+    const rows=JSON.parse(e.data);
+    for(const r of rows){
+      const t=tags.get(r.pub);if(!t)continue;
+      const wasNew=!t.last;t.last=r;t.heard=true;t.stale=false;t.age_s=0;t.sos=r.sos;t.verified=r.verified;t.name=r.name||t.name;
+      if(t.track&&(!t.track.length||t.track[t.track.length-1][0]!==r.lat||t.track[t.track.length-1][1]!==r.lon)){t.track.push([r.lat,r.lon]);if(t.track.length>400)t.track.shift()}
+      place(t);if(tags.size<=60||t.pub===sel)drawTrail(t);if(wasNew&&!fitted)doFit()}
+    renderCards();refreshSample()});
+  es.addEventListener('members',()=>refreshOp(false));
+}
+// ages tick locally between reports
+setInterval(()=>{tags.forEach(t=>{if(t.last){t.age_s=Date.now()/1000-t.last.ts;t.stale=t.age_s>(cfg.stale_after||180)}});tags.forEach(t=>{if(t.last){const m=mk.get(t.pub);if(m){const ik=t.name+t.stale+t.sos;if(m._ik!==ik){m.setIcon(icon(t));m._ik=ik}}drawTrail(t)}});renderCards()},3000);
+setInterval(()=>{if(op){renderHeard();refreshOp(false)}},20000);
+$('savekey').onclick=()=>{const k=$('key').value.trim();if(!k)return;try{localStorage.setItem('linzKey',k)}catch(e){}setTopo(k)};
+(async()=>{
+  cfg=await api('api/config');
+  map.setView(cfg.centre,13);
+  let k=null;try{k=localStorage.getItem('linzKey')}catch(e){}
+  setTopo(cfg.linz_key||k,cfg.tiles);
+  cfg.infra.forEach(i=>L.marker([i.lat,i.lon],{icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="infra" title="'+esc(i.name)+'"></div>'}),keyboard:false}).bindTooltip(esc(i.name),{permanent:true,direction:'right',offset:[10,0]}).addTo(map));
+  await loadOps(cfg.op);
+})();
+</script></body></html>
