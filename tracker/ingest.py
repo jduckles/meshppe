@@ -95,8 +95,10 @@ class Ingest:
         keep = {k: d[k] for k in ("alt_m", "speed_ms", "course_deg", "hdop", "sats", "fix", "battery_pct", "battery_v",
                                   "temp_c", "snr_db", "rssi_dbm", "hops", "via") if k in d}
         try:
+            # A gateway that asked the tag itself (a telemetry request is answered under a key only the tag holds)
+            # may say so with "verified": true. Only a gateway holding the write token should be able to.
             r = self.reg.ingest(d.get("pub"), d.get("lat"), d.get("lon"), now=now, name=d.get("name"), role=d.get("role"),
-                                verified=False, source="api", **keep)
+                                verified=d.get("verified") is True, source="telemetry" if d.get("source") == "telemetry" else "api", **keep)
         except Rejected as e:
             return self._reject(str(e))
         self.stats["positions"] += 1
