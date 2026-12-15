@@ -263,3 +263,8 @@ The fundamental principle — using radio expertise to extend digital safety too
 ---
 
 *This document is released under CC0 1.0 Universal. You may copy, modify, and distribute this work without permission.*
+
+## Tracker demo
+
+[`tracker/`](tracker) shows MeshCore tags with GPS on a map (NZ Topo50) and serves their positions as JSON,
+GeoJSON, GPX, NMEA, CoT, APRS, Cayenne LPP and MQTT. Tags are added to named operations by public key.

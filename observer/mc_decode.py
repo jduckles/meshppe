@@ -58,11 +58,14 @@ def decode(raw: bytes) -> dict:
 def _payload(ptype, p: bytes) -> dict:
     if ptype == 4 and len(p) >= 101:                      # advert: key 32, time 4, signature 64, app data
         pub, ts, app = p[:32], int.from_bytes(p[32:36], "little"), p[100:]
-        out = dict(pub=pub.hex().upper(), advert_time=ts)
+        out = dict(pub=pub.hex().upper(), advert_time=ts, sig=p[36:100].hex(), app=app.hex())
         if app:
             flags = app[0]
             out["role"] = ROLES.get(flags & 15, "unknown")
             j = 1
+            if flags & 0x10 and len(app) >= 9:
+                out["lat"] = int.from_bytes(app[1:5], "little", signed=True) / 1e6
+                out["lon"] = int.from_bytes(app[5:9], "little", signed=True) / 1e6
             if flags & 0x10:
                 j += 8
             if flags & 0x20:
@@ -91,6 +94,13 @@ def build(route, ptype, payload=b"", path=(), hash_size=1, version=0):
     return out + bytes([((hash_size - 1) << 6) | len(path)]) + pb + payload
 
 
-def advert_payload(pub: bytes, name: str, role: int, ts=1700000000):
-    app = bytes([role | 0x80]) + name.encode()
-    return pub + ts.to_bytes(4, "little") + bytes(64) + app
+def advert_payload(pub: bytes, name: str, role: int, ts=1700000000, loc=None, sign=None):
+    """Advert payload. loc=(lat, lon) adds the location field; sign=callable(message)->64 bytes signs it."""
+    flags = role | 0x80 | (0x10 if loc else 0)
+    app = bytes([flags])
+    if loc:
+        app += int(round(loc[0] * 1e6)).to_bytes(4, "little", signed=True) + int(round(loc[1] * 1e6)).to_bytes(4, "little", signed=True)
+    app += name.encode()
+    tsb = ts.to_bytes(4, "little")
+    sig = sign(pub + tsb + app) if sign else bytes(64)
+    return pub + tsb + sig + app
